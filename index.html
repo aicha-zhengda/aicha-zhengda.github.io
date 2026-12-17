@@ -209,12 +209,27 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px}
   .title{text-align:center;padding:0 16px}
   .title p{max-width:none}
   .logo{white-space:nowrap}
-  .reveal{gap:18px;justify-content:flex-start}
+  .reveal{gap:18px;justify-content:flex-start;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
   .win-row{flex-direction:column;gap:20px}
   .rules{padding:14px}
   .rules h3{font-size:24px}
   .rules .ways{flex-direction:column;gap:8px}
   .logo{font-size:15px;padding:6px 10px}
+  /* телефон: листается вся страница, призы — полной сеткой */
+  html,body{height:auto;min-height:100%;overflow-x:hidden}
+  body{overflow-x:hidden;overflow-y:auto}
+  .app{height:auto;min-height:100vh;min-height:100dvh;overflow-x:clip;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto;padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+  .contents{flex-direction:column;align-items:stretch;overflow:visible;gap:10px}
+  .tab{writing-mode:horizontal-tb;transform:none;align-self:flex-start;padding:8px 16px;font-size:15px}
+  .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
+  .grid .card{height:136px}
+  .grid .card .pic{height:52%}
+  header{gap:6px}
+  .logos{gap:6px;min-width:0}
+  .logo{font-size:13px;padding:4px 10px 4px 4px;gap:6px}
+  .logo img{width:34px;height:34px}
+  header>div:last-child{display:flex;flex:none}
+  .icon-btn{font-size:18px;padding:4px 5px}
 }
 /* планшет в альбомной ориентации: всё помещается на один экран */
 @media (min-width:761px) and (max-height:860px){
@@ -481,7 +496,7 @@ function renderTop(){
 function updCount(){$("openBtn").disabled=spinning;$("openBtn").classList.toggle("pulse",!spinning)}
 // пробел или Enter тоже открывают кейс (удобно кассиру)
 addEventListener("keydown",e=>{if((e.key===" "||e.key==="Enter")&&!spinning&&!document.querySelector(".reveal.on,.admin.on,.pin.on")){e.preventDefault();openCase()}});
-$("openBtn").addEventListener("click",()=>openCase());
+$("openBtn").addEventListener("click",()=>{const st=$("stage").getBoundingClientRect();if(st.top<0||st.bottom>innerHeight)window.scrollTo(0,Math.max(0,scrollY+st.top-8));openCase()});
 
 async function openCase(bonus=false){
   if(spinning)return;
