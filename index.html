@@ -529,6 +529,7 @@ async function openCase(bonus=false){
   if(!T())S.count++;
   const rec={n:T()?null:S.count,ts:Date.now(),prize:win.id,test:T(),bonus,name:"",given:false};
   if(!demo()){S.history.push(rec);save()}
+  if(!rec.test&&win.r==="legend")tgLegend(win,rec);
   spinning=false;showWin(win,rec);
 }
 function bigCard(p){
@@ -580,6 +581,40 @@ function showWin(p,rec){
   const ab=$("againBtn");if(ab)ab.onclick=()=>{rec.given=true;save();$("reveal").classList.remove("on");openCase(true)};
 }
 
+/* ================= TELEGRAM: только легендарные =================
+   Ключ бота вводится в админке и хранится ТОЛЬКО на этом планшете. В код его не писать — код сайта открыт всем. */
+const TGKEY="aicha-kejs-tg";
+let TG=(()=>{try{return JSON.parse(localStorage.getItem(TGKEY))||{}}catch(e){return {}}})(),tgBusy=false;
+const tgSave=()=>{try{localStorage.setItem(TGKEY,JSON.stringify(TG))}catch(e){}};
+async function tgApi(token,method,params={}){
+  const r=await fetch(`https://api.telegram.org/bot${token}/${method}`,{method:"POST",body:new URLSearchParams(params)});return r.json();
+}
+async function tgFlush(){
+  // нет интернета — сообщение ждёт в очереди и уходит, когда связь появится
+  if(tgBusy||!TG.token||!TG.chat||!(TG.queue||[]).length)return;
+  tgBusy=true;
+  try{while(TG.queue.length){const j=await tgApi(TG.token,"sendMessage",{chat_id:TG.chat,text:TG.queue[0]});if(!j.ok)break;TG.queue.shift();tgSave()}}catch(e){}
+  tgBusy=false;
+}
+function tgLegend(p,rec){
+  if(!TG.token)return;
+  const d=new Date(rec.ts),rest=PRIZES.filter(x=>x.r==="legend").reduce((a,x)=>a+Math.max(0,left(x.id)),0);
+  (TG.queue=TG.queue||[]).push(`👑 Выпал легендарный приз!\n${p.name}\n\nКейс №${rec.n}, ${d.toLocaleDateString("ru-RU")} в ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}\nЛегендарных осталось: ${rest}`);
+  tgSave();tgFlush();
+}
+addEventListener("online",tgFlush);setInterval(tgFlush,60000);tgFlush();
+async function tgConnect(token){
+  if(!/^\d+:[\w-]{20,}$/.test(token))return "Это не похоже на ключ бота. Скопируйте его целиком из BotFather.";
+  try{
+    const me=await tgApi(token,"getMe");if(!me.ok)return "Telegram не принял ключ. Проверьте, что он скопирован целиком.";
+    const up=await tgApi(token,"getUpdates"),m=(up.result||[]).map(u=>u.message).filter(m=>m&&m.chat&&m.chat.type==="private").pop();
+    if(!m)return `Ключ верный. Теперь откройте в Telegram @${me.result.username}, нажмите «Старт» и нажмите «Подключить» ещё раз.`;
+    const j=await tgApi(token,"sendMessage",{chat_id:m.chat.id,text:"✅ Новогодний кейс подключён. Сюда придёт сообщение, когда выпадет легендарный приз."});
+    if(!j.ok)return "Бот не смог написать вам. Нажмите в нём «Старт» и попробуйте ещё раз.";
+    TG={token,chat:m.chat.id,who:m.chat.first_name||"",queue:TG.queue||[]};tgSave();return "";
+  }catch(e){return "Нет связи с Telegram. Проверьте интернет."}
+}
+
 /* ================= АДМИНКА ================= */
 $("muteBtn").onclick=()=>{S.muted=!S.muted;save();renderTop()};
 $("adminBtn").onclick=()=>{$("pinTitle").textContent=demo()?"Код кассы":"PIN админки";$("pin").classList.add("on");$("pinIn").value="";$("pinErr").textContent="";$("pinIn").focus()};
@@ -628,6 +663,10 @@ function renderAdmin(){
     <button class="b warn" id="admReset">Начать акцию заново</button>
     <button class="b" id="admKassa">Выключить режим кассы на этом устройстве</button>
   </div>
+  <h3>Telegram: легендарные призы</h3>
+  ${TG.token?`<p style="font-size:14px">Подключено, сообщения получает: <b id="tgWho"></b>${(TG.queue||[]).length?` · ждут отправки: ${TG.queue.length}`:""}</p><div class="btns"><button class="b" id="tgOff">Отключить</button></div>`
+    :`<div class="set"><label>Ключ бота из BotFather<input id="tgTok" type="password" autocomplete="off"></label></div><div class="btns"><button class="b main" id="tgOn">Подключить</button></div>`}
+  <p id="tgMsg" style="font-size:14px;color:var(--red);margin-top:8px"></p>
   <h3>История</h3><table><tr><th>№</th><th>Время</th><th>Приз</th><th>Имя</th><th>Статус</th></tr>${hist}</table>`;
   $("admin").classList.add("on");
   $("admClose").onclick=()=>{$("admin").classList.remove("on");renderTop();updCount()};
@@ -641,6 +680,8 @@ function renderAdmin(){
       S.slots=done.concat(fresh.filter(s=>need[s.id]-->0)).sort((a,b)=>a.at-b.at);
     }
     save();renderAdmin()};
+  if(TG.token){$("tgWho").textContent=TG.who||"вы";$("tgOff").onclick=()=>{if(!confirm("Отключить уведомления о легендарных на этом планшете?"))return;TG={};tgSave();renderAdmin()}}
+  else $("tgOn").onclick=async()=>{$("tgOn").disabled=true;$("tgMsg").textContent="Проверяю…";const e=await tgConnect($("tgTok").value.trim());if(!e)return renderAdmin();$("tgMsg").textContent=e;$("tgOn").disabled=false};
   $("admTest").onclick=()=>{S.test=!S.test;save();renderAdmin()};
   $("admKassa").onclick=()=>{if(!confirm("Это устройство станет обычным демо. История и номера кейсов сохранятся. Выключить?"))return;
     S.kassa=false;save();$("admin").classList.remove("on");renderTop();updCount()};
@@ -651,7 +692,7 @@ function renderAdmin(){
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+lines.join("\n")],{type:"text/csv"}));
     a.download=`кейс-история-${new Date().toISOString().slice(0,10)}.csv`;a.click()};
   $("admReset").onclick=()=>{if(!confirm("Стереть всю историю и заново раздать крупные призы по номерам? Сначала скачай историю."))return;
-    const cfg=S.cfg,m=S.muted;S={cfg,count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m};save();renderAdmin()};
+    const cfg=S.cfg,m=S.muted;S={cfg,count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m,kassa:S.kassa};save();renderAdmin()};
 }
 
 /* ================= СТАРТ ================= */
