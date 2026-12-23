@@ -337,10 +337,10 @@ const PRIZES=[
  {id:"club",   r:"rare",    e:"🎮",name:"2 часа в My Skill Room 12",d:"2 часа игры в компьютерном клубе, действует 7 дней. Ваш пропуск — сторис с этим призом или селфи с экраном выигрыша: покажите его администратору клуба",price:0,chance:2},
  {id:"solo",   r:"epic",    e:"🍗",img:"chicken.jpg",name:"Solo комбо",d:"Хрустящая курица XXL и напиток: лимонад, персиковый улун или эрл грей. Подойдите к кассе — вам выдадут.",price:1850,chance:0.5},
  {id:"family", r:"epic",    e:"👨‍👩‍👧‍👦",name:"Мороженое на всю семью",d:"4 рожка мороженого и 4 лимонада Ai-Cha. Подойдите к кассе — вам выдадут.",price:2400,chance:0.5},
- {id:"prank",  r:"epic",    e:"❓",name:"Сюрприз",d:"Внутри что-то вкусное. Что именно — узнаете, только когда выпадет",price:1850,chance:0.5,prank:"solo"},
- {id:"bday",   r:"mythic",  e:"🎂",name:"День рождения за наш счёт",d:"Отметьте день рождения у нас: заказ на 15 000 ₸ — пиццы, курица, мороженое, напитки, что захотите. Один визит в любой день 2027 года",price:15000,stock:2},
- {id:"drinks", r:"mythic",  e:"🥤",name:"Месячный запас напитков",d:"30 дней — каждый день лимонад или чай Ai-Cha бесплатно, по одному в день. Покажите на кассе сторис или фото с призом",price:9000,stock:2},
- {id:"party",  r:"mythic",  e:"🎉",name:"Пицца-вечеринка",d:"3 целые пиццы любых вкусов на всю компанию — можно все разные. Заберите сразу или приходите с друзьями в другой день",price:11070,stock:1},
+ {id:"prank",  r:"epic",    e:"❓",name:"Сюрприз",d:"Внутри что-то вкусное. Что именно — узнаете, только когда выпадет",price:2890,chance:0.5,prank:"pepperoni"},
+ {id:"bday",   r:"mythic",  e:"🎂",name:"День рождения за наш счёт",d:"Отметьте день рождения у нас: заказ на 15 000 ₸ — пиццы, курица, мороженое, напитки, что захотите. Один визит в любой день 2027 года",price:15000,stock:1},
+ {id:"drinks", r:"mythic",  e:"🥤",name:"Месячный запас напитков",d:"30 дней — каждый день лимонад или чай Ai-Cha бесплатно, по одному в день. Покажите на кассе сторис или фото с призом",price:9000,stock:1},
+ {id:"party",  r:"mythic",  e:"🎉",name:"Пицца-вечеринка",d:"3 целые пиццы любых вкусов на всю компанию — можно все разные. Заберите сразу или приходите с друзьями в другой день",price:11070,stock:2},
  {id:"year",   r:"legend",  e:"👑",name:"Годовой запас мороженого",d:"365 рожков: каждый день 2027 года — рожок бесплатно. На кассе назовите имя и покажите сторис или фото с этим призом",price:109500,stock:1},
  {id:"tall",   r:"legend",  e:"📏",name:"Пиццы ростом с вас",d:"Ложитесь — выкладываем пиццы от пяток до макушки. Сколько пицц по росту, столько ваших, вкусы любые и можно все разные",price:22140,stock:1},
 ];
@@ -351,24 +351,34 @@ const RARITY={
 };
 const ORDER=["legend","mythic","epic","rare","uncommon","common"];
 // убраны из кейса 23.12 — остаются только для истории уже выданных призов
+// внутри «Сюрприза» (отдельно в ленте не показывается)
+const HIDDEN=[{id:"pepperoni",r:"epic",e:"🍕",img:"pizza.jpg",name:"Пицца пепперони",d:"Целая пицца пепперони. Подойдите к кассе — вам приготовят",price:2890}];
 const RETIRED=[
  {id:"sundae", r:"uncommon",e:"🍨",name:"Sund-Ai",d:"Сандэ: виноград, манго, клубника или черника. Подойдите к кассе — вам выдадут.",price:650},
  {id:"heart",  r:"rare",    e:"🍗",img:"chicken.jpg",name:"Курица XXL",d:"Хрустящая, в форме сердца. Подойдите к кассе — вам выдадут.",price:1650},
  {id:"twister",r:"rare",    e:"🌯",img:"twister.jpg",name:"Twister + лимонад",d:"Комбо: Zhengda Twister и лимонад Ai-Cha. Подойдите к кассе — вам выдадут.",price:1990},
  {id:"pizza",  r:"epic",    e:"🍕",img:"pizza.jpg",name:"Пицца Zhengda",d:"Целая пицца любого вкуса: Zhengda, пепперони, маргарита, сырная, грибная или микс. Подойдите к кассе — вам приготовят",price:3690},
 ];
-const P=Object.fromEntries([...RETIRED,...PRIZES].map(p=>[p.id,p]));
+const P=Object.fromEntries([...RETIRED,...HIDDEN,...PRIZES].map(p=>[p.id,p]));
 const DEFAULTS={threshold:4000,expected:600,start:"2026-12-20",end:"2027-01-19",dayFrom:12,dayTo:21,pin:"2027"};
 
 /* ================= ХРАНИЛИЩЕ (на этом устройстве) ================= */
 const KEY="aicha-newyear-case-v3";
 let S=load();
 function load(){
-  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.slots)return s}catch(e){}
+  try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&s.slots){syncSlots(s);return s}}catch(e){}
   const s={cfg:{...DEFAULTS},count:0,history:[],slots:[],test:false,muted:false};
   s.slots=makeSlots(s.cfg.expected,0);return s;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+// если число крупных призов поменяли, а на планшете сохранён старый список — добавить недостающие номера
+function syncSlots(s){
+  const N=s.cfg.expected,lo=Math.max(s.count+3,Math.round(N*.08)),hi=Math.max(lo+10,Math.round(N*.85));
+  PRIZES.filter(p=>p.stock).forEach(p=>{
+    let need=p.stock-(s.history||[]).filter(h=>!h.test&&h.prize===p.id).length-s.slots.filter(x=>!x.done&&x.id===p.id).length;
+    while(need-->0){let n;do{n=lo+Math.floor(Math.random()*(hi-lo))}while(s.slots.some(x=>x.at===n));s.slots.push({id:p.id,at:n,done:false})}});
+  s.slots.sort((a,b)=>a.at-b.at);
+}
 function makeSlots(N,from){
   // каждому штучному призу — тайный номер кейса между 8 % и 85 % ожидаемого числа кейсов
   const lo=Math.max(from+3,Math.round(N*.08)),hi=Math.max(lo+10,Math.round(N*.85)),used=new Set(),slots=[];
