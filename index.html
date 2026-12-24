@@ -581,7 +581,7 @@ function showWin(p,rec){
   const ab=$("againBtn");if(ab)ab.onclick=()=>{rec.given=true;save();$("reveal").classList.remove("on");openCase(true)};
 }
 
-/* ================= TELEGRAM: только легендарные =================
+/* ================= TELEGRAM: легендарные и итог дня =================
    Ключ бота вводится в админке и хранится ТОЛЬКО на этом планшете. В код его не писать — код сайта открыт всем. */
 const TGKEY="aicha-kejs-tg";
 let TG=(()=>{try{return JSON.parse(localStorage.getItem(TGKEY))||{}}catch(e){return {}}})(),tgBusy=false;
@@ -602,16 +602,34 @@ function tgLegend(p,rec){
   (TG.queue=TG.queue||[]).push(`👑 Выпал легендарный приз!\n${p.name}\n\nКейс №${rec.n}, ${d.toLocaleDateString("ru-RU")} в ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}\nЛегендарных осталось: ${rest}`);
   tgSave();tgFlush();
 }
-addEventListener("online",tgFlush);setInterval(tgFlush,60000);tgFlush();
+// Итог дня: в 22:50 (кафе до 23:00) — сколько кейсов за день и сколько всего. Планшет выключили раньше — итог уйдёт при следующем включении.
+const DAY_AT=22*60+50;
+const dayStart=(d,add=0)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+add).getTime();
+function tgDay(){
+  if(!TG.token||!TG.chat||demo())return;
+  const now=new Date(),t0=dayStart(now),real=S.history.filter(h=>!h.test),cnt=(a,b)=>real.filter(h=>h.ts>=a&&h.ts<b).length;
+  if(!TG.day){TG.day=dayStart(now,-1);TG.dayN=cnt(TG.day,t0);tgSave()}   // первый итог — за сегодня, старые дни не шлём
+  while(TG.day<t0){
+    const d=dayStart(new Date(TG.day),1),end=dayStart(new Date(d),1),n=cnt(d,end);
+    if(d===t0&&now.getHours()*60+now.getMinutes()<DAY_AT)break;
+    const late=Math.max(0,cnt(TG.day,d)-(TG.dayN||0)),over=d>new Date(S.cfg.end+"T00:00:00").getTime();
+    // за пропущенные дни и после конца акции пустые итоги не шлём
+    if(n||late||(d===t0&&!over))(TG.queue=TG.queue||[]).push(`📊 Итог за ${new Date(d).toLocaleDateString("ru-RU")}\nОткрыто кейсов: ${n}\nВсего с начала акции: ${real.filter(h=>h.ts<end).length}${late?`\n\nПосле прошлого итога открыли ещё: ${late}`:""}`);
+    TG.day=d;TG.dayN=n;tgSave();
+  }
+}
+function tgTick(){tgDay();tgFlush()}
+addEventListener("online",tgTick);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")tgTick()});
+setInterval(tgTick,60000);tgTick();
 async function tgConnect(token){
   if(!/^\d+:[\w-]{20,}$/.test(token))return "Это не похоже на ключ бота. Скопируйте его целиком из BotFather.";
   try{
     const me=await tgApi(token,"getMe");if(!me.ok)return "Telegram не принял ключ. Проверьте, что он скопирован целиком.";
     const up=await tgApi(token,"getUpdates"),m=(up.result||[]).map(u=>u.message).filter(m=>m&&m.chat&&m.chat.type==="private").pop();
     if(!m)return `Ключ верный. Теперь откройте в Telegram @${me.result.username}, нажмите «Старт» и нажмите «Подключить» ещё раз.`;
-    const j=await tgApi(token,"sendMessage",{chat_id:m.chat.id,text:"✅ Новогодний кейс подключён. Сюда придёт сообщение, когда выпадет легендарный приз."});
+    const j=await tgApi(token,"sendMessage",{chat_id:m.chat.id,text:"✅ Новогодний кейс подключён. Сюда придёт сообщение, когда выпадет легендарный приз, и каждый вечер — итог дня."});
     if(!j.ok)return "Бот не смог написать вам. Нажмите в нём «Старт» и попробуйте ещё раз.";
-    TG={token,chat:m.chat.id,who:m.chat.first_name||"",queue:TG.queue||[]};tgSave();return "";
+    TG={token,chat:m.chat.id,who:m.chat.first_name||"",queue:TG.queue||[]};tgSave();tgTick();return "";
   }catch(e){return "Нет связи с Telegram. Проверьте интернет."}
 }
 
@@ -663,7 +681,7 @@ function renderAdmin(){
     <button class="b warn" id="admReset">Начать акцию заново</button>
     <button class="b" id="admKassa">Выключить режим кассы на этом устройстве</button>
   </div>
-  <h3>Telegram: легендарные призы</h3>
+  <h3>Telegram: легендарные призы и итог дня</h3>
   ${TG.token?`<p style="font-size:14px">Подключено, сообщения получает: <b id="tgWho"></b>${(TG.queue||[]).length?` · ждут отправки: ${TG.queue.length}`:""}</p><div class="btns"><button class="b" id="tgOff">Отключить</button></div>`
     :`<div class="set"><label>Ключ бота из BotFather<input id="tgTok" type="password" autocomplete="off"></label></div><div class="btns"><button class="b main" id="tgOn">Подключить</button></div>`}
   <p id="tgMsg" style="font-size:14px;color:var(--red);margin-top:8px"></p>
@@ -680,7 +698,7 @@ function renderAdmin(){
       S.slots=done.concat(fresh.filter(s=>need[s.id]-->0)).sort((a,b)=>a.at-b.at);
     }
     save();renderAdmin()};
-  if(TG.token){$("tgWho").textContent=TG.who||"вы";$("tgOff").onclick=()=>{if(!confirm("Отключить уведомления о легендарных на этом планшете?"))return;TG={};tgSave();renderAdmin()}}
+  if(TG.token){$("tgWho").textContent=TG.who||"вы";$("tgOff").onclick=()=>{if(!confirm("Отключить сообщения в Telegram на этом планшете?"))return;TG={};tgSave();renderAdmin()}}
   else $("tgOn").onclick=async()=>{$("tgOn").disabled=true;$("tgMsg").textContent="Проверяю…";const e=await tgConnect($("tgTok").value.trim());if(!e)return renderAdmin();$("tgMsg").textContent=e;$("tgOn").disabled=false};
   $("admTest").onclick=()=>{S.test=!S.test;save();renderAdmin()};
   $("admKassa").onclick=()=>{if(!confirm("Это устройство станет обычным демо. История и номера кейсов сохранятся. Выключить?"))return;
@@ -692,7 +710,7 @@ function renderAdmin(){
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+lines.join("\n")],{type:"text/csv"}));
     a.download=`кейс-история-${new Date().toISOString().slice(0,10)}.csv`;a.click()};
   $("admReset").onclick=()=>{if(!confirm("Стереть всю историю и заново раздать крупные призы по номерам? Сначала скачай историю."))return;
-    const cfg=S.cfg,m=S.muted;S={cfg,count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m,kassa:S.kassa};save();renderAdmin()};
+    const cfg=S.cfg,m=S.muted;S={cfg,count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m,kassa:S.kassa};if(TG.dayN){TG.dayN=0;tgSave()}save();renderAdmin()};
 }
 
 /* ================= СТАРТ ================= */
