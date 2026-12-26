@@ -529,7 +529,7 @@ async function openCase(bonus=false){
   if(!T())S.count++;
   const rec={n:T()?null:S.count,ts:Date.now(),prize:win.id,test:T(),bonus,name:"",given:false};
   if(!demo()){S.history.push(rec);save()}
-  if(!rec.test&&win.r==="legend")tgLegend(win,rec);
+  if(!rec.test&&(win.r==="legend"||win.r==="mythic"))tgBig(win,rec);
   spinning=false;showWin(win,rec);
 }
 function bigCard(p){
@@ -581,7 +581,7 @@ function showWin(p,rec){
   const ab=$("againBtn");if(ab)ab.onclick=()=>{rec.given=true;save();$("reveal").classList.remove("on");openCase(true)};
 }
 
-/* ================= TELEGRAM: легендарные и итог дня =================
+/* ================= TELEGRAM: легендарные, мифические и итог дня =================
    Ключ бота вводится в админке и хранится ТОЛЬКО на этом планшете. В код его не писать — код сайта открыт всем. */
 const TGKEY="aicha-kejs-tg";
 let TG=(()=>{try{return JSON.parse(localStorage.getItem(TGKEY))||{}}catch(e){return {}}})(),tgBusy=false;
@@ -596,10 +596,10 @@ async function tgFlush(){
   try{while(TG.queue.length){const j=await tgApi(TG.token,"sendMessage",{chat_id:TG.chat,text:TG.queue[0]});if(!j.ok)break;TG.queue.shift();tgSave()}}catch(e){}
   tgBusy=false;
 }
-function tgLegend(p,rec){
+function tgBig(p,rec){
   if(!TG.token)return;
-  const d=new Date(rec.ts),rest=PRIZES.filter(x=>x.r==="legend").reduce((a,x)=>a+Math.max(0,left(x.id)),0);
-  (TG.queue=TG.queue||[]).push(`👑 Выпал легендарный приз!\n${p.name}\n\nКейс №${rec.n}, ${d.toLocaleDateString("ru-RU")} в ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}\nЛегендарных осталось: ${rest}`);
+  const d=new Date(rec.ts),leg=p.r==="legend",rest=PRIZES.filter(x=>x.r===p.r).reduce((a,x)=>a+Math.max(0,left(x.id)),0);
+  (TG.queue=TG.queue||[]).push(`${leg?"👑 Выпал легендарный приз!":"🔥 Выпал мифический приз!"}\n${p.name}\n\nКейс №${rec.n}, ${d.toLocaleDateString("ru-RU")} в ${d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"})}\n${leg?"Легендарных":"Мифических"} осталось: ${rest}`);
   tgSave();tgFlush();
 }
 // Итог дня: в 22:50 (кафе до 23:00) — сколько кейсов за день и сколько всего. Планшет выключили раньше — итог уйдёт при следующем включении.
@@ -627,7 +627,7 @@ async function tgConnect(token){
     const me=await tgApi(token,"getMe");if(!me.ok)return "Telegram не принял ключ. Проверьте, что он скопирован целиком.";
     const up=await tgApi(token,"getUpdates"),m=(up.result||[]).map(u=>u.message).filter(m=>m&&m.chat&&m.chat.type==="private").pop();
     if(!m)return `Ключ верный. Теперь откройте в Telegram @${me.result.username}, нажмите «Старт» и нажмите «Подключить» ещё раз.`;
-    const j=await tgApi(token,"sendMessage",{chat_id:m.chat.id,text:"✅ Новогодний кейс подключён. Сюда придёт сообщение, когда выпадет легендарный приз, и каждый вечер — итог дня."});
+    const j=await tgApi(token,"sendMessage",{chat_id:m.chat.id,text:"✅ Новогодний кейс подключён. Сюда придёт сообщение, когда выпадет легендарный или мифический приз, и каждый вечер — итог дня."});
     if(!j.ok)return "Бот не смог написать вам. Нажмите в нём «Старт» и попробуйте ещё раз.";
     TG={token,chat:m.chat.id,who:m.chat.first_name||"",queue:TG.queue||[]};tgSave();tgTick();return "";
   }catch(e){return "Нет связи с Telegram. Проверьте интернет."}
@@ -681,7 +681,7 @@ function renderAdmin(){
     <button class="b warn" id="admReset">Начать акцию заново</button>
     <button class="b" id="admKassa">Выключить режим кассы на этом устройстве</button>
   </div>
-  <h3>Telegram: легендарные призы и итог дня</h3>
+  <h3>Telegram: крупные призы и итог дня</h3>
   ${TG.token?`<p style="font-size:14px">Подключено, сообщения получает: <b id="tgWho"></b>${(TG.queue||[]).length?` · ждут отправки: ${TG.queue.length}`:""}</p><div class="btns"><button class="b" id="tgOff">Отключить</button></div>`
     :`<div class="set"><label>Ключ бота из BotFather<input id="tgTok" type="password" autocomplete="off"></label></div><div class="btns"><button class="b main" id="tgOn">Подключить</button></div>`}
   <p id="tgMsg" style="font-size:14px;color:var(--red);margin-top:8px"></p>
