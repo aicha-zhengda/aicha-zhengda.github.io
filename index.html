@@ -180,9 +180,10 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px}
 .admin table{border-collapse:collapse;width:100%;font-size:14px}
 .admin td,.admin th{padding:7px 10px;border-bottom:1px solid #e6dcc8;text-align:left;vertical-align:top}
 .admin th{color:var(--red);font-weight:700}
-.admin .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+.admin .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
 .admin .stat{background:#fff;border-radius:14px;padding:14px 16px;border:1px solid #eadfca}
-.admin .stat b{display:block;font-family:"Gilroy";font-size:32px;color:var(--red)}
+.admin .stat b{display:block;font-family:"Gilroy";font-size:32px;color:var(--red);white-space:nowrap}
+.admin .stat.good b{color:var(--green)}
 .admin .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
 .admin label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700}
 .admin input{background:#fff;border:1px solid #d9cdb6;color:var(--ink);padding:9px 10px;border-radius:8px;font:inherit}
@@ -527,7 +528,7 @@ async function openCase(bonus=false){
   $("case").classList.remove("pop");$("stage").classList.add("rolling");
   await spin(win);
   if(!T())S.count++;
-  const rec={n:T()?null:S.count,ts:Date.now(),prize:win.id,test:T(),bonus,name:"",given:false};
+  const rec={n:T()?null:S.count,ts:Date.now(),prize:win.id,test:T(),bonus,name:"",given:false,sum:S.cfg.threshold};
   if(!demo()){S.history.push(rec);save()}
   if(!rec.test&&(win.r==="legend"||win.r==="mythic"))tgBig(win,rec);
   spinning=false;showWin(win,rec);
@@ -648,6 +649,8 @@ const costOf=h=>(P[h.prize]?.price||0)*.5;
 function renderAdmin(){
   const real=S.history.filter(h=>!h.test);
   const cost=real.reduce((a,h)=>a+costOf(h),0);
+  // суммы чеков не вводим, поэтому считаем по нижней границе: 1 кейс = чек не меньше порога; половина чека — себестоимость еды
+  const rev=real.reduce((a,h)=>a+(h.bonus?0:h.sum||S.cfg.threshold),0),plus=rev*.5-cost;
   const today=real.filter(h=>new Date(h.ts).toDateString()===new Date().toDateString()).length;
   const rows=PRIZES.map(p=>{const g=given(p.id);return `<tr><td><span class="dot" style="--rc:${RARITY[p.r].c}"></span>${RARITY[p.r].name}</td><td>${p.e} ${p.name}</td>
     <td>${p.stock?`${p.stock} шт на акцию`:p.chance+" %"}</td><td>${g}</td><td>${p.stock?Math.max(0,p.stock-g)+" шт":"—"}</td><td>${fmt(p.price*.5)} ₸</td></tr>`}).join("");
@@ -658,10 +661,13 @@ function renderAdmin(){
   $("admin").innerHTML=`<button class="close" id="admClose" aria-label="Закрыть">✕</button><h2>Админка кейса</h2>
   <div class="stats">
     <div class="stat"><b>${S.count}</b>кейсов открыто</div><div class="stat"><b>${today}</b>сегодня</div>
+    <div class="stat good"><b>${fmt(rev)} ₸</b>выручка, не меньше</div>
+    <div class="stat${plus<0?"":" good"}"><b>${plus<0?"−":"+"}${fmt(Math.abs(plus))} ₸</b>${plus<0?"в минусе":"заработали, не меньше"}</div>
     <div class="stat"><b>${fmt(cost)} ₸</b>себестоимость призов</div>
     <div class="stat"><b>${S.count?fmt(cost/S.count):0} ₸</b>на один кейс</div>
     <div class="stat"><b>${real.filter(h=>!h.given).length}</b>призов не выдано</div>
   </div>
+  <p style="font-size:13px;opacity:.75;margin-top:10px;max-width:80ch">Выручка — чеки с кейсом, каждый посчитан по нижней границе: ${fmt(c.threshold)} ₸. Заработали = выручка минус половина на продукты и минус призы. Аренда и зарплаты не вычтены.</p>
   <h3>Призы</h3><table><tr><th>Редкость</th><th>Приз</th><th>Шанс</th><th>Выпало</th><th>Осталось</th><th>Себестоимость</th></tr>${rows}</table>
   <h3>Настройки</h3><div class="set">
     <label>Чек на 1 кейс, ₸<input id="cThr" value="${c.threshold}" inputmode="numeric"></label>
