@@ -371,6 +371,22 @@ function load(){
   s.slots=makeSlots(s.cfg.expected,0);return s;
 }
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+// Сайт бывает открыт в двух вкладках: перед каждой записью берём сохранённое и добавляем к нему свои кейсы,
+// иначе старая вкладка затирает новые (так 27.12 счёт упал с 98 до 50). run — номер запуска акции, меняется при «Начать заново».
+function pull(){
+  let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+  if(!s||!s.slots||(s.run||0)<(S.run||0))return;
+  if((s.run||0)===(S.run||0)){
+    const by=new Map(s.history.map(h=>[h.ts,h]));
+    S.history.forEach(h=>{const o=by.get(h.ts);if(o){o.given=o.given||h.given;o.name=o.name||h.name}else if(!h.test)s.history.push(h)});
+    s.history.sort((a,b)=>a.ts-b.ts);
+    s.count=Math.max(s.count,S.count,s.history.filter(h=>!h.test).length);
+  }
+  S=s;fixSlots();
+}
+// выпавший крупный приз всегда отмечен в списке тайных номеров
+function fixSlots(){PRIZES.filter(p=>p.stock).forEach(p=>{let n=given(p.id)-S.slots.filter(x=>x.id===p.id&&x.done).length;
+  S.slots.forEach(x=>{if(n>0&&x.id===p.id&&!x.done){x.done=true;n--}})})}
 // если число крупных призов поменяли, а на планшете сохранён старый список — добавить недостающие номера
 function syncSlots(s){
   const N=s.cfg.expected,lo=Math.max(s.count+3,Math.round(N*.08)),hi=Math.max(lo+10,Math.round(N*.85));
@@ -516,7 +532,7 @@ $("openBtn").addEventListener("click",()=>{const st=$("stage").getBoundingClient
 
 async function openCase(bonus=false){
   if(spinning)return;
-  spinning=true;updCount();ac().resume&&ac().resume();
+  spinning=true;pull();updCount();ac().resume&&ac().resume();
   const no=T()?Infinity:S.count+1;
   const win=draw(no,bonus);
   $("case").classList.add("shake");tone(220,0,.18,"triangle",.12);tone(180,.22,.18,"triangle",.12);
@@ -525,9 +541,9 @@ async function openCase(bonus=false){
   await new Promise(r=>setTimeout(r,300));
   $("case").classList.remove("pop");$("stage").classList.add("rolling");
   await spin(win);
-  if(!T())S.count++;
+  pull();if(!T())S.count++;
   const rec={n:T()?null:S.count,ts:Date.now(),prize:win.id,test:T(),bonus,name:"",given:false,sum:S.cfg.threshold};
-  if(!demo()){S.history.push(rec);save()}
+  if(!demo()){S.history.push(rec);fixSlots();save()}
   if(!rec.test&&(win.r==="legend"||win.r==="mythic"))tgBig(win,rec);
   spinning=false;showWin(win,rec);
 }
@@ -573,7 +589,7 @@ function showWin(p,rec){
     ["flash","shout"].forEach(id=>{const el=$(id);el.classList.remove("go");el.offsetWidth;el.classList.add("go")});
     if(p.r==="legend")setTimeout(()=>confetti(col,300),900);
   }
-  const close=g=>{rec.given=g;const n=$("winName");if(n)rec.name=n.value.trim();if(!demo())save();$("reveal").classList.remove("on");
+  const close=g=>{pull();const me=S.history.find(h=>h.ts===rec.ts)||rec;me.given=g;const n=$("winName");if(n)me.name=n.value.trim();if(!demo())save();$("reveal").classList.remove("on");
     $("stage").classList.remove("rolling");renderTop();updCount();$("openBtn").focus()};
   const gb=$("giveBtn");if(gb)gb.onclick=()=>close(true);
   $("laterBtn").onclick=()=>close(false);
@@ -633,18 +649,19 @@ async function tgConnect(token){
 }
 
 /* ================= АДМИНКА ================= */
-$("muteBtn").onclick=()=>{S.muted=!S.muted;save();renderTop()};
+$("muteBtn").onclick=()=>{pull();S.muted=!S.muted;save();renderTop()};
 $("adminBtn").onclick=()=>{$("pinTitle").textContent=demo()?"Код кассы":"PIN админки";$("pin").classList.add("on");$("pinIn").value="";$("pinErr").textContent="";$("pinIn").focus()};
 $("pinCancel").onclick=()=>$("pin").classList.remove("on");
 $("pinForm").onsubmit=async e=>{e.preventDefault();const v=$("pinIn").value.trim();
   if(demo()){
     let ok=false;try{ok=await sha("aicha-kassa-2027:"+v)===KASSA_HASH}catch(_){}
-    if(ok){S.kassa=true;S.test=false;save();$("pin").classList.remove("on");renderTop();updCount()}
+    if(ok){pull();S.kassa=true;S.test=false;save();$("pin").classList.remove("on");renderTop();updCount()}
     else $("pinErr").textContent="Код не подошёл.";
     return}
   if(v===S.cfg.pin){$("pin").classList.remove("on");renderAdmin()}else $("pinErr").textContent="PIN не подошёл. Попробуйте ещё раз."};
 const costOf=h=>(P[h.prize]?.price||0)*.5;
 function renderAdmin(){
+  pull();
   const real=S.history.filter(h=>!h.test);
   const cost=real.reduce((a,h)=>a+costOf(h),0);
   // суммы чеков не вводим, поэтому считаем по нижней границе: 1 кейс = чек не меньше порога; половина чека — себестоимость еды
@@ -693,8 +710,8 @@ function renderAdmin(){
   $("admin").classList.add("on");
   $("admClose").onclick=()=>{$("admin").classList.remove("on");renderTop();updCount()};
   $("admSave").onclick=()=>{
-    const num=id=>parseInt($(id).value.replace(/\D/g,""))||0,oldExp=c.expected;
-    Object.assign(c,{threshold:num("cThr")||4000,expected:num("cExp")||600,start:$("cStart").value,end:$("cEnd").value,dayFrom:num("cFrom"),dayTo:num("cTo")||21,pin:$("cPin").value.trim()||"2027"});
+    const num=id=>parseInt($(id).value.replace(/\D/g,""))||0,oldExp=S.cfg.expected;
+    pull();const c=S.cfg;Object.assign(c,{threshold:num("cThr")||4000,expected:num("cExp")||600,start:$("cStart").value,end:$("cEnd").value,dayFrom:num("cFrom"),dayTo:num("cTo")||21,pin:$("cPin").value.trim()||"2027"});
     if(c.expected!==oldExp){
       // заново раздаём номера только невыпавшим крупным призам
       const done=S.slots.filter(s=>s.done),fresh=makeSlots(c.expected,S.count),need={};
@@ -704,17 +721,17 @@ function renderAdmin(){
     save();renderAdmin()};
   if(TG.token){$("tgWho").textContent=TG.who||"вы";$("tgOff").onclick=()=>{if(!confirm("Отключить сообщения в Telegram на этом планшете?"))return;TG={};tgSave();renderAdmin()}}
   else $("tgOn").onclick=async()=>{$("tgOn").disabled=true;$("tgMsg").textContent="Проверяю…";const e=await tgConnect($("tgTok").value.trim());if(!e)return renderAdmin();$("tgMsg").textContent=e;$("tgOn").disabled=false};
-  $("admTest").onclick=()=>{S.test=!S.test;save();renderAdmin()};
+  $("admTest").onclick=()=>{pull();S.test=!S.test;save();renderAdmin()};
   $("admKassa").onclick=()=>{if(!confirm("Это устройство станет обычным демо. История и номера кейсов сохранятся. Выключить?"))return;
-    S.kassa=false;save();$("admin").classList.remove("on");renderTop();updCount()};
-  $("admClearTest").onclick=()=>{S.history=S.history.filter(h=>!h.test);save();renderAdmin()};
+    pull();S.kassa=false;save();$("admin").classList.remove("on");renderTop();updCount()};
+  $("admClearTest").onclick=()=>{pull();S.history=S.history.filter(h=>!h.test);save();renderAdmin()};
   $("admCsv").onclick=()=>{
     const lines=[["№","Дата","Время","Редкость","Приз","Себестоимость","Имя","Выдан","Тест"].join(";")];
     S.history.forEach(h=>{const p=P[h.prize],d=new Date(h.ts);lines.push([h.n??"",d.toLocaleDateString("ru-RU"),d.toLocaleTimeString("ru-RU"),RARITY[p.r].name,p.name,costOf(h),h.name,h.given?"да":"нет",h.test?"да":""].join(";"))});
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["﻿"+lines.join("\n")],{type:"text/csv"}));
     a.download=`кейс-история-${new Date().toISOString().slice(0,10)}.csv`;a.click()};
   $("admReset").onclick=()=>{if(!confirm("Стереть всю историю и заново раздать крупные призы по номерам? Сначала скачай историю."))return;
-    const cfg=S.cfg,m=S.muted;S={cfg,count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m,kassa:S.kassa};if(TG.dayN){TG.dayN=0;tgSave()}save();renderAdmin()};
+    const cfg=S.cfg,m=S.muted;S={cfg,run:Date.now(),count:0,history:[],slots:makeSlots(cfg.expected,0),test:false,muted:m,kassa:S.kassa};if(TG.dayN){TG.dayN=0;tgSave()}save();renderAdmin()};
 }
 
 /* ================= СТАРТ ================= */
@@ -722,6 +739,8 @@ function renderAdmin(){
 let wl=null;async function keepAwake(){try{if(navigator.wakeLock&&!wl){wl=await navigator.wakeLock.request("screen");wl.addEventListener("release",()=>wl=null)}}catch(e){}}
 addEventListener("pointerdown",keepAwake);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")keepAwake()});
 if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+// другая вкладка записала кейс — сразу подхватываем
+addEventListener("storage",e=>{if(e.key===KEY&&e.newValue){pull();if(!spinning){renderTop();updCount()}}});
 renderTop();updCount();$("openBtn").focus();
 </script>
 </body>
