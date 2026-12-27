@@ -116,7 +116,6 @@ header{display:flex;align-items:center;justify-content:space-between;gap:20px}
 .grid .card .pic{font-size:40px;height:56%}
 .grid .card .nm{font-size:11.5px;padding:6px 6px 0}
 .grid .card .rr{font-size:10px}
-.grid .card.gone{opacity:.35}
 
 /* выигрыш */
 .reveal{position:fixed;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;gap:24px;background:rgba(120,6,12,.82);backdrop-filter:blur(6px);padding:24px;overflow:auto}
@@ -503,8 +502,7 @@ const plural=(n,a,b,c)=>n%10===1&&n%100!==11?a:(n%10>=2&&n%10<=4&&(n%100<10||n%1
 let spinning=false;
 function renderTop(){
   const sorted=PRIZES.slice().sort((a,b)=>ORDER.indexOf(a.r)-ORDER.indexOf(b.r));
-  $("pool").innerHTML=sorted.map(p=>{const out=p.stock&&left(p.id)<=0;
-    return cardHTML(p).replace('class="card"',`class="card${out?" gone":""}"`)}).join("");
+  $("pool").innerHTML=sorted.map(p=>cardHTML(p)).join("");   // выпавшие крупные не гасим: Едиль, 27.12
   $("subline").innerHTML=`Чек от <b>${fmt(S.cfg.threshold)} ₸</b> = кейс. Пустых кейсов нет, в каждом приз.`;
   const tf=$("testFlag");tf.classList.toggle("demo",demo());
   if(demo()){tf.hidden=false;tf.innerHTML=`<b>Демо — крутите бесплатно</b><br>Настоящий кейс — на кассе Ai-Cha при заказе от&nbsp;${fmt(S.cfg.threshold)}&nbsp;₸`}
